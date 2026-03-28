@@ -1,0 +1,26 @@
+{
+  "name": "aws-test",
+  "version": "0.1.0",
+  "bin": {
+    "aws-test": "bin/aws-test.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "cdk": "cdk",
+    "deploy": "npm run build && cdk deploy",
+    "diff": "npm run build && cdk diff",
+    "synth": "npm run build && cdk synth",
+    "layers:build": "bash scripts/build-layers.sh"
+  },
+  "devDependencies": {
+    "@types/node": "20.x",
+    "aws-cdk": "2.177.0",
+    "ts-node": "^10.9.1",
+    "typescript": "~5.4.0"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.177.0",
+    "constructs": "^10.0.0"
+  }
+}
