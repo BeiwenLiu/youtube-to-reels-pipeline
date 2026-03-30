@@ -96,15 +96,18 @@ export class AwsTestStack extends cdk.Stack {
       timeout: cdk.Duration.minutes(15),
       memorySize: 1024, // 1 GB — keeps download + yt-dlp overhead comfortable
       ephemeralStorageSize: cdk.Size.gibibytes(5), // /tmp up to 5 GB
-      layers: [ytDlpLayer],
+      layers: [ytDlpLayer, ffmpegLayer],
       environment: {
         RAW_BUCKET: rawBucket.bucketName,
+        COOKIES_BUCKET: rawBucket.bucketName,
+        COOKIES_KEY: 'config/cookies.txt',
+        USE_COOKIES: 'true',
         POWERTOOLS_SERVICE_NAME: 'yt-downloader',
       },
       logGroup: downloaderLogGroup,
     });
 
-    rawBucket.grantWrite(downloaderFn);
+    rawBucket.grantReadWrite(downloaderFn);
 
     // ─── Clipper Lambda ───────────────────────────────────────────────────────
     //
@@ -130,9 +133,6 @@ export class AwsTestStack extends cdk.Stack {
         CLIP_DURATION: '45', // target seconds per clip (30-60 range)
         POWERTOOLS_SERVICE_NAME: 'yt-clipper',
       },
-      // Limit concurrency so a burst of S3 events doesn't spawn dozens of
-      // 3 GB FFmpeg jobs simultaneously and blow the free-tier GB-seconds.
-      reservedConcurrentExecutions: 2,
       logGroup: clipperLogGroup,
     });
 

@@ -27,9 +27,27 @@ logger.setLevel(logging.INFO)
 
 s3 = boto3.client("s3")
 RAW_BUCKET = os.environ["RAW_BUCKET"]
+COOKIES_BUCKET = os.environ.get("COOKIES_BUCKET", "")
+COOKIES_KEY = os.environ.get("COOKIES_KEY", "config/cookies.txt")
+USE_COOKIES = os.environ.get("USE_COOKIES", "true").lower() == "true"
 
-# Path injected by the yt-dlp Lambda layer
-YTDLP_BIN = "/opt/bin/yt-dlp"
+# yt-dlp installed via pip in the Lambda layer at /opt/python
+import sys
+YTDLP_CMD = [sys.executable, "-m", "yt_dlp"]
+COOKIES_PATH = "/tmp/cookies.txt"
+
+
+def _download_cookies() -> str | None:
+    """Download cookies.txt from S3 if configured. Returns local path or None."""
+    if not COOKIES_BUCKET or not USE_COOKIES:
+        return None
+    try:
+        s3.download_file(COOKIES_BUCKET, COOKIES_KEY, COOKIES_PATH)
+        logger.info("Downloaded cookies from s3://%s/%s", COOKIES_BUCKET, COOKIES_KEY)
+        return COOKIES_PATH
+    except Exception as exc:
+        logger.warning("Could not download cookies: %s", exc)
+        return None
 
 
 def _cors_response(status_code: int, body: dict) -> dict:
@@ -71,11 +89,14 @@ def handler(event: dict, context: object) -> dict:  # noqa: ARG001
     logger.info("Starting download. video_id=%s url=%s", video_id, url)
 
     # ── Download ──────────────────────────────────────────────────────────────
+    cookies_file = _download_cookies()
+
     with tempfile.TemporaryDirectory() as tmp_dir:
         output_template = os.path.join(tmp_dir, f"{video_id}.%(ext)s")
 
         cmd = [
-            YTDLP_BIN,
+            *YTDLP_CMD,
+            "--js-runtimes", "quickjs:/opt/bin/qjs",
             "--no-playlist",
             # Prefer a direct mp4 stream; fall back to merging best video+audio
             "-f", "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best",
@@ -84,15 +105,21 @@ def handler(event: dict, context: object) -> dict:  # noqa: ARG001
             "--no-cache-dir",
             "--socket-timeout", "30",
             "-o", output_template,
-            url,
         ]
 
+        if cookies_file:
+            cmd.extend(["--cookies", cookies_file])
+
+        cmd.append(url)
+
+        env = {**os.environ, "PYTHONPATH": "/opt/python:" + os.environ.get("PYTHONPATH", "")}
         logger.info("Running: %s", " ".join(cmd))
         result = subprocess.run(
             cmd,
             capture_output=True,
             text=True,
             timeout=800,  # yt-dlp timeout (Lambda max is 900 s)
+            env=env,
         )
 
         if result.returncode != 0:

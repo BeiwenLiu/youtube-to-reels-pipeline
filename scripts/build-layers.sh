@@ -12,16 +12,37 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$SCRIPT_DIR/.."
 
-# ── yt-dlp ────────────────────────────────────────────────────────────────────
+# ── yt-dlp (pip3 install with EJS scripts) ─────────────────────────────────────
 echo "▶ Building yt-dlp layer …"
-YTDLP_BIN_DIR="$ROOT/layers/yt-dlp/bin"
-mkdir -p "$YTDLP_BIN_DIR"
+YTDLP_LAYER="$ROOT/layers/yt-dlp"
+YTDLP_BIN_DIR="$YTDLP_LAYER/bin"
+YTDLP_PYTHON_DIR="$YTDLP_LAYER/python"
+mkdir -p "$YTDLP_BIN_DIR" "$YTDLP_PYTHON_DIR"
 
-YTDLP_URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux"
-echo "  Downloading yt-dlp from $YTDLP_URL"
-curl -L --progress-bar "$YTDLP_URL" -o "$YTDLP_BIN_DIR/yt-dlp"
+echo "  Installing yt-dlp + yt-dlp-ejs via pip …"
+pip3 install --target "$YTDLP_PYTHON_DIR" --platform manylinux2014_x86_64 \
+    --only-binary=:all: --python-version 3.11 \
+    "yt-dlp[default]" 2>&1 | tail -5
+
+# Create a wrapper script so yt-dlp can be called as /opt/bin/yt-dlp
+cat > "$YTDLP_BIN_DIR/yt-dlp" << 'WRAPPER'
+#!/usr/bin/env python3
+import sys
+sys.path.insert(0, '/opt/python')
+from yt_dlp import main
+main()
+WRAPPER
 chmod +x "$YTDLP_BIN_DIR/yt-dlp"
-echo "  yt-dlp layer ready at layers/yt-dlp/bin/yt-dlp"
+echo "  yt-dlp layer ready (pip3 install with EJS)"
+
+# ── QuickJS (JS runtime for yt-dlp EJS challenge solving) ────────────────────
+echo ""
+echo "▶ Adding QuickJS to yt-dlp layer …"
+QJS_URL="https://github.com/quickjs-ng/quickjs/releases/download/v0.13.0/qjs-linux-x86_64"
+echo "  Downloading QuickJS from $QJS_URL"
+curl -L --progress-bar "$QJS_URL" -o "$YTDLP_BIN_DIR/qjs"
+chmod +x "$YTDLP_BIN_DIR/qjs"
+echo "  QuickJS ready at layers/yt-dlp/bin/qjs"
 
 # ── FFmpeg ────────────────────────────────────────────────────────────────────
 echo ""

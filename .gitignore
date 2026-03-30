@@ -7,10 +7,10 @@ cdk.out/
 !jest.config.js
 .env
 
-# Layer binaries (built locally, not committed)
-layers/yt-dlp/bin/yt-dlp
-layers/ffmpeg/bin/ffmpeg
-layers/ffmpeg/bin/ffprobe
+# Layer binaries (built locally via `npm run layers:build`)
+layers/yt-dlp/bin/
+layers/yt-dlp/python/
+layers/ffmpeg/bin/
 
 # macOS
 .DS_Store
